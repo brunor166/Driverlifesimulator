@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Road to the Pinnacle</title>
+<title>Driver Life Simulator</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -91,7 +91,7 @@ input[type=text]{background:var(--panel2);border:1px solid var(--line);color:var
   <canvas id="mini" width="260" height="260"></canvas>
   <div class="hbox" id="hSpd"><b id="vSpd">0</b> <span class="disp">KM/H</span></div>
   <div class="hbox" id="hTyre"><small>NEUMÁTICOS</small><b id="vTyre">100%</b><div class="tbar"><i id="iTyre"></i></div></div>
-  <div id="flags"><span id="fSlip">SUCCIÓN</span><span id="fSlide">DERRAPE</span></div>
+  <div class="hbox" style="left:14px;bottom:270px"><small>DAÑOS</small><b id="vDamage">0%</b></div><div id="flags"><span id="fSlip">SUCCIÓN</span><span id="fSlide">DERRAPE</span></div>
   <div id="count"></div><div id="msg"></div>
 </div>
 <div class="ctl" id="ctlL"><button data-k="left">◀</button><button data-k="right">▶</button></div>
@@ -157,7 +157,7 @@ const PRIZE=[600,450,350,260,200,150,110,90,70,60,50,50];
 const FIELD=12;
 
 /* ======================= ESTADO ======================= */
-const KEY='rtp-v1';
+const KEY='dls-v02';
 let S=null;
 function load(){try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&v.v===3)return v}catch(e){}return null}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -165,8 +165,9 @@ function loadRec(){try{return JSON.parse(localStorage.getItem(KEY+'-rec'))||{}}c
 function saveRec(r){try{localStorage.setItem(KEY+'-rec',JSON.stringify(r))}catch(e){}}
 S=load();
 
-function newCareer(name){
-  S={v:3,name:name||'Piloto',age:16,year:2027,cat:'KART',team:'Privado',teamQ:0,cash:3500,motor:0,chasis:0,skill:0,tyres:false,
+const DIFF={rookie:{name:"Debutante",pace:.90,growth:.65,cash:4500,threshold:.65},sport:{name:"Competitivo",pace:1,growth:1,cash:3500,threshold:.75},pro:{name:"Profesional",pace:1.07,growth:1.4,cash:3000,threshold:.85}};
+function newCareer(name,difficulty="sport"){
+  S={v:3,name:name||'Piloto',age:16,year:2027,cat:'KART',team:'Privado',teamQ:0,difficulty,cash:DIFF[difficulty].cash,tyreState:1,motor:0,chasis:0,skill:0,tyres:false,
      rep:0,round:0,results:[],pts:{},world:null,history:[],news:[],phase:'buyKart',offers:null,sponsor:null,lastP:0};
   S.world=makeWorld('KART',null);
   save();
@@ -182,16 +183,16 @@ function makeWorld(cat,seat){ // seat: {team,q} del jugador
     for(let k=0;k<n;k++){
       if(drivers.length>=FIELD-1)break;
       drivers.push({id:'d'+(id++),name:pick(FIRST)+' '+pick(LAST),nat:pick(NATS),age:c.tier===0?Math.round(rnd(15,18)):Math.round(rnd(17,30)),
-        skill:clamp(rnd(.8,1),0,1),team:ti,level:c.tier===0?Math.round(rnd(0,4.4)):Math.round(t.q*5)});
+        skill:rnd(.65,.98),potential:rnd(.72,1.15),aggression:rnd(.2,.95),team:ti,level:c.tier===0?Math.round(rnd(0,4.4)):Math.round(t.q*5)});
     }
   });
   while(drivers.length<FIELD-1){const ti=Math.floor(Math.random()*teams.length);const t=teams[ti];
-    drivers.push({id:'d'+(id++),name:pick(FIRST)+' '+pick(LAST),nat:pick(NATS),age:Math.round(rnd(16,26)),skill:rnd(.8,1),team:ti,level:c.tier===0?Math.round(rnd(0,4)):Math.round(t.q*5)})}
+    drivers.push({id:'d'+(id++),name:pick(FIRST)+' '+pick(LAST),nat:pick(NATS),age:Math.round(rnd(16,26)),skill:rnd(.65,.98),potential:rnd(.72,1.15),aggression:rnd(.2,.95),team:ti,level:c.tier===0?Math.round(rnd(0,4)):Math.round(t.q*5)})}
   return {cat,teams,drivers};
 }
 
 /* ======================= RENDER 3D ======================= */
-let renderer,scene,camera,R=null,raf=0,lastT=0,R_lineMesh=null,showLine=true;
+let accumulator=0;let renderer,scene,camera,R=null,raf=0,lastT=0,R_lineMesh=null,showLine=true;
 try{showLine=localStorage.getItem('dls-line')!=='0'}catch(e){}
 const keys={left:false,right:false,gas:false,brake:false};
 function initGL(){
@@ -387,7 +388,7 @@ function startRace(opt){ // opt:{cat,track,career,laps}
   if(opt.career){
     const w=S.world;
     const myPerf=0.80+0.012*(lv.motor+lv.chasis)+0.003*lv.skill;
-    w.drivers.forEach(d=>{const f=(0.775+0.02*d.level+0.012*CATS[opt.cat].tier)*(0.92+0.08*d.skill)*rnd(0.985,1.012);grid.push({ai:true,d,f,q:f+rnd(-.02,.02)})});
+    w.drivers.forEach(d=>{const f=DIFF[S.difficulty].pace*(0.775+0.02*d.level+0.012*CATS[opt.cat].tier)*(0.92+0.08*d.skill)*rnd(0.985,1.012);grid.push({ai:true,d,f,q:f+rnd(-.02,.02)})});
     grid.push({ai:false,q:myPerf+rnd(-.02,.02)});
     grid.sort((a,b)=>b.q-a.q);
   }else grid=[{ai:false}];
@@ -397,8 +398,8 @@ function startRace(opt){ // opt:{cat,track,career,laps}
     if(g.ai){const t=S.world.teams[g.d.team];col=t?t.col:0xcccccc;helm=TEAMCOL[(g.d.id.length*7+i)%8];name=g.d.name;team=t?t.name:''}
     else{col=0x2fc6c6;helm=0xf6c945;name=S&&opt.career?S.name:'Vos';team=opt.career?S.team:''}
 const mesh=makeCar(c.model,g.ai?col:0x2fc6c6,helm);scene.add(mesh);
-    const tyre=g.ai?rnd(c.tyreUsed,1):(opt.career?(S.tyres?1:c.tyreUsed):1);
-    cars.push({ai:g.ai,id:g.ai?g.d.id:'me',name,team,f:g.f||1,s:s0,d:d0,lane:d0,laneOff:rnd(-.12,.12)*tr.w,dodge:0,v:0,dd:0,lapIdx:-1,lapStart:0,best:Infinity,last:Infinity,fin:false,finT:0,off:0,mesh,tyre,slip:0,slide:0});
+    const tyre=g.ai?rnd(c.tyreUsed,1):(opt.career?(S.tyres?1:S.tyreState):1);
+    cars.push({ai:g.ai,id:g.ai?g.d.id:'me',name,team,f:g.f||1,s:s0,d:d0,lane:d0,laneOff:rnd(-.12,.12)*tr.w,dodge:0,v:0,dd:0,lapIdx:-1,lapStart:0,best:Infinity,last:Infinity,fin:false,finT:0,off:0,mesh,tyre,slip:0,slide:0,damage:0,steering:0,heading:0,latV:0,gas:0,braking:0,invalid:false});
   });
   R={opt,tr,prof,line,spec,cars,me:cars.find(c=>!c.ai),t:0,phase:'count',cd:3.2,laps:opt.laps||c.laps,len,model:c.model,camPos:null,miniPath:null};
   // minimapa
@@ -407,7 +408,7 @@ const mesh=makeCar(c.model,g.ai?col:0x2fc6c6,helm);scene.add(mesh);
   $('#ui').classList.add('hidden');['#hud','#ctlL','#ctlR','#quit','#lineBtn'].forEach(s=>$(s).classList.add('on'));$('#lineBtn').classList.toggle('off',!showLine);
   $('#msg').textContent=TRACKS[opt.track].name.toUpperCase();
   for(const k in keys)keys[k]=false;
-  lastT=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
+  accumulator=0;lastT=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
 }
 function stopRace(){cancelAnimationFrame(raf);raf=0;['#hud','#ctlL','#ctlR','#quit','#lineBtn'].forEach(s=>$(s).classList.remove('on'))}
 
@@ -416,25 +417,32 @@ function slipOf(p,c){let f=0;for(const o of R.cars){if(o===p)continue;const ds=o
 function stepPlayer(p,dt,tr,spec,c){
   const i=idxOf(tr,p.s),k=tr.k[(i+1)%tr.N],hw=tr.w/2,off=Math.abs(p.d)>hw+0.4;
   p.slip=slipOf(p,c);
-  const vmax=spec.vmax*(1+c.slip*p.slip);
-  if(keys.gas)p.v+=spec.acc*(1+p.slip*0.3)*(1-Math.pow(p.v/vmax,2))*dt;else p.v-=(0.8+p.v*0.025)*dt;
-  if(keys.brake)p.v-=spec.brake*(0.9+0.1*p.tyre)*dt;
+  const vmax=spec.vmax*(1+c.slip*p.slip)*(1-.32*p.damage);
+  p.gas+=(Number(keys.gas)-p.gas)*Math.min(1,dt*5);p.braking+=(Number(keys.brake)-p.braking)*Math.min(1,dt*9);
   const steer=(keys.left?1:0)-(keys.right?1:0);
-  const rate=spec.steer*(0.45+0.55*Math.min(1,p.v/12));
-  const near=1-clamp(Math.abs(p.d-R.line[i])/(tr.w*0.5),0,1);  // qué tan cerca de la línea ideal
-  const grip=spec.grip*(0.86+0.14*p.tyre)*(1+c.lineB*near)*(off?0.65:1);
-  const need=p.v*p.v*k;const excess=Math.max(0,Math.abs(need)-grip);p.slide=excess;
-  const target=steer*rate-Math.sign(k)*(Math.abs(need)*0.045+excess*0.9);
-  p.dd+=(target-p.dd)*Math.min(1,dt*9);p.d+=p.dd*dt;
-  if(excess>0)p.v-=excess*0.12*dt;
-  if(off){p.v-=p.v*0.9*dt;if(p.v>spec.vmax*0.4)p.v-=10*dt;p.off+=dt}
-  const lim=hw+8;if(Math.abs(p.d)>lim){p.d=Math.sign(p.d)*lim;p.dd=0;p.v*=Math.pow(0.2,dt)}
-  p.tyre=Math.max(0,p.tyre-dt*(c.wear*p.v/c.vmax+excess*c.wearSlide+(keys.brake&&p.v>8?c.wear*0.6:0)+(off?c.wear:0)));
-  p.v=clamp(p.v,0,vmax*1.01);p.s+=p.v*dt;
+  p.steering+=(steer-p.steering)*Math.min(1,dt*7);
+  const grip=spec.grip*(.65+.35*p.tyre)*(1-.35*p.damage)*(off?.48:1);
+  const drive=p.gas*spec.acc*(1+.2*p.slip)*Math.max(0,1-(p.v/vmax)**2);
+  const brake=p.braking*spec.brake;
+  const longitudinal=clamp(drive-brake,-grip,grip);
+  const lateralLimit=Math.sqrt(Math.max(0,grip*grip-longitudinal*longitudinal));
+  const desiredYaw=p.steering*(1.9/(1+p.v*.055));
+  const desiredLat=p.v*desiredYaw;
+  const lateral=clamp(desiredLat,-lateralLimit,lateralLimit);
+  const excess=Math.max(0,Math.abs(desiredLat)-lateralLimit);
+  p.slide=excess;
+  p.heading=clamp(p.heading+(lateral/Math.max(2,p.v)-k*p.v)*dt,-1.45,1.45);
+  p.heading*=Math.exp(-dt*(.45+grip*.035));
+  p.dd=p.v*Math.sin(p.heading);p.d+=p.dd*dt;
+  p.v+= (longitudinal-.45-.00065*p.v*p.v-excess*.12)*dt;
+  if(off){p.invalid=true;p.v-=p.v*.65*dt;p.off+=dt;}
+  const lim=hw+4;if(Math.abs(p.d)>lim){p.damage=clamp(p.damage+Math.abs(p.dd)*.012,0,1);p.d=Math.sign(p.d)*lim;p.heading*= -.35;p.v*=.65;}
+  p.tyre=clamp(p.tyre-dt*(c.wear*p.v/c.vmax+excess*c.wearSlide+p.braking*c.wear*.5+(off?c.wear:0)),0,1);
+  p.v=clamp(p.v,0,vmax*1.01);p.s+=Math.max(0,p.v*Math.cos(p.heading)/(Math.max(.55,1-k*p.d)))*dt;
 }
 function stepAI(a,dt,tr,prof,c,cars){
   const N=tr.N,i=idxOf(tr,a.s),pv=prof[(i+3)%N];
-  let tv=pv*a.f*(0.95+0.05*a.tyre);
+  let tv=pv*a.f*(0.85+0.15*a.tyre)*(1-.35*a.damage);
   a.slip=slipOf(a,c);if(pv>=c.vmax*0.98)tv*=1+c.slip*0.8*a.slip;
   if(a.v<tv)a.v=Math.min(tv,a.v+c.acc*0.95*dt*(1-Math.pow(a.v/(c.vmax*1.1),2)));else a.v=Math.max(tv,a.v-c.brake*dt);
   // sigue la línea ideal; si alguien más lento está adelante, lo pasa por un costado
@@ -450,6 +458,7 @@ function collide(cars){
   for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++){
     const a=cars[i],b=cars[j];const ds=b.s-a.s,dd=b.d-a.d;
     if(Math.abs(ds)<L&&Math.abs(dd)<Wd){
+      const impact=Math.abs(a.v-b.v)*.004+Math.abs(a.dd-b.dd)*.003; a.damage=clamp(a.damage+impact,0,1);b.damage=clamp(b.damage+impact,0,1);
       const [back,front]=ds>0?[a,b]:[b,a];
       if(Math.abs(ds)>L*0.55){back.s=front.s-L;back.v=Math.min(back.v,front.v*0.97)}
       else{const push=(Wd-Math.abs(dd))/2;const sg=dd>=0?1:-1;a.d-=sg*push;b.d+=sg*push;a.dd*=0.5;b.dd*=0.5}
@@ -458,19 +467,19 @@ function collide(cars){
 }
 function loop(now){
   raf=requestAnimationFrame(loop);
-  let dt=Math.min(0.05,(now-lastT)/1000);lastT=now;
+  let dt=Math.min(0.25,(now-lastT)/1000);lastT=now;
   if(!R)return;const tr=R.tr,c=CATS[R.opt.cat];
   if(R.phase==='count'){R.cd-=dt;$('#count').textContent=R.cd>2.4?'':R.cd>0?Math.ceil(R.cd):'';if(R.cd<=0){R.phase='race';$('#msg').textContent='';$('#count').textContent='¡YA!';setTimeout(()=>{if(R&&R.phase==='race')$('#count').textContent=''},700)}}
   if(R.phase==='race'||R.phase==='cool'){
-    const sub=2,h=dt/sub;
-    for(let n=0;n<sub;n++){
+    const h=1/120;accumulator+=dt;
+    while(accumulator>=h){accumulator-=h;
       R.t+=h;
       for(const car of R.cars){
         if(car.ai)stepAI(car,h,tr,R.prof,c,R.cars);
         else if(R.phase==='race')stepPlayer(car,h,tr,R.spec,c);
         else{car.v=Math.max(0,car.v-6*h);car.s+=car.v*h}
         const li=Math.floor(car.s/tr.L);
-        if(li>car.lapIdx&&car.s>=0){if(li>=1){car.last=R.t-car.lapStart;car.best=Math.min(car.best,car.last)}car.lapStart=R.t;car.lapIdx=li;
+        if(li>car.lapIdx&&car.s>=0){if(li>=1){car.last=R.t-car.lapStart;if(!car.invalid)car.best=Math.min(car.best,car.last);car.invalid=false}car.lapStart=R.t;car.lapIdx=li;
           if(li>=R.laps&&!car.fin){car.fin=true;car.finT=R.t;if(!car.ai)endRace()}}
       }
       collide(R.cars);
@@ -479,7 +488,7 @@ function loop(now){
   // posicionar
   for(const car of R.cars){const p=pose(tr,car.s,car.d);car.mesh.position.set(p.x,0,p.z);
     const lx=p.tz,lz=-p.tx;const dx=p.tx*Math.max(car.v,1)+lx*car.dd,dz=p.tz*Math.max(car.v,1)+lz*car.dd;
-    car.mesh.rotation.y=Math.atan2(dx,dz)}
+    car.mesh.rotation.y=Math.atan2(dx,dz);car.mesh.rotation.z=clamp(-car.dd*.018,-.13,.13);car.mesh.rotation.x=car.ai?0:(car.braking-car.gas)*.035; if(car.damage>.15){const part=car.mesh.children[1];if(part){part.rotation.z=car.damage*.65;part.position.y=.3-car.damage*.15;part.visible=car.damage<.8;}}}
   // cámara
   const me=R.me,p=pose(tr,me.s,me.d),cc=CAM[R.model];
   const lx=p.tz,lz=-p.tx;const hx=p.tx*Math.max(me.v,1)+lx*me.dd*0.6,hz=p.tz*Math.max(me.v,1)+lz*me.dd*0.6;const hl=Math.hypot(hx,hz);const fx=hx/hl,fz=hz/hl;
@@ -500,7 +509,7 @@ function hud(){
   $('#vTime').textContent=fmtT(R.t);
   $('#vSpd').textContent=Math.round(me.v*3.6);
   $('#vBest').textContent=fmtT(me.best)+' / '+fmtT(me.last);
-  const ty=Math.round(me.tyre*100);$('#vTyre').textContent=ty+'%';const ti=$('#iTyre');ti.style.width=ty+'%';ti.style.background=ty>75?'#55c98a':ty>55?'#f6c945':'#e5534b';
+  $('#vDamage').textContent=Math.round(me.damage*100)+'%';const ty=Math.round(me.tyre*100);$('#vTyre').textContent=ty+'%';const ti=$('#iTyre');ti.style.width=ty+'%';ti.style.background=ty>75?'#55c98a':ty>55?'#f6c945':'#e5534b';
   $('#fSlip').style.opacity=me.slip>0.05&&R.phase==='race'?1:0;$('#fSlide').style.opacity=me.slide>1.5&&R.phase==='race'?1:0;
   const m=R.mini,g=m.mg,tr=R.tr;g.clearRect(0,0,260,260);
   g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=5;g.beginPath();
@@ -522,8 +531,8 @@ function ui(html){const u=$('#ui');u.classList.remove('hidden');u.innerHTML='<di
 const hasCareer=()=>S&&S.phase&&S.phase!=='buyKart';
 function title(){
   stopRace();
-  ui(`<div class="tag">Retro motorsport · versión 0.1</div>
-  <div class="logo disp">ROAD TO THE<br><span>MOTORSPORT</span><br>PINNACLE</div>
+  ui(`<div class="tag">Retro motorsport · versión 0.2 · Physics & Career</div>
+  <div class="logo disp">DRIVER LIFE<br><span>SIMULATOR</span></div>
   <p class="muted" style="max-width:540px">Tenés 16 años, un poco de plata familiar y un sueño: la Fórmula 1. Karting, F4, F3 y F2. Cada carrera es una decisión y cada temporada una inversión. Si a los ${MAX_AGE} no llegaste, el tren pasó.</p>
   <div class="row" style="margin:22px 0">
    ${hasCareer()?'<button class="btn pri big" id="bCont">Continuar carrera</button>':''}
@@ -532,7 +541,7 @@ function title(){
   </div>
   <div class="grid">
    <div class="card"><h3>Controles</h3><p class="kbd">Teclado: flechas o WASD, espacio también frena, L muestra u oculta la línea ideal. En el celular, botones en pantalla.</p></div>
-   <div class="card"><h3>Claves de pista</h3><p class="kbd"><b style="color:var(--green)">Línea ideal</b>: verde acelerar, amarillo curva, rojo frenar. Sobre la línea tenés más agarre.<br><b style="color:var(--blue)">Succión</b>: pegado atrás de otro auto ganás velocidad en recta.<br><b style="color:var(--red)">Neumáticos</b>: se gastan, más si derrapás. En F2 se nota mucho, en karting poco.</p></div>
+   <div class="card"><h3>Claves de pista</h3><p class="kbd"><b style="color:var(--green)">Línea ideal</b>: verde acelerar, amarillo curva, rojo frenar. La trazada ayuda a mantener velocidad y reducir desgaste.<br><b style="color:var(--blue)">Succión</b>: pegado atrás de otro auto ganás velocidad en recta.<br><b style="color:var(--red)">Neumáticos</b>: se gastan, más si derrapás. En F2 se nota mucho, en karting poco.</p></div>
   </div>`);
   if($('#bCont'))$('#bCont').onclick=office;
   $('#bNew').onclick=()=>{if(hasCareer()&&!confirm('Esto borra la carrera actual. ¿Seguir?'))return;newCareerScreen()};
@@ -540,10 +549,10 @@ function title(){
 }
 function newCareerScreen(){
   ui(`<button class="btn ghost" id="bBack">← Volver</button><h2>NUEVO PILOTO</h2>
-  <div class="card"><h3>Nombre del piloto</h3><input type="text" id="iName" maxlength="24" placeholder="Tu nombre"><p class="muted">16 años y $3.500 de ahorro familiar.</p>
+  <div class="card"><h3>Nombre del piloto</h3><input type="text" id="iName" maxlength="24" placeholder="Tu nombre"><p class="muted">16 años. Elegí el desafío de tu carrera.</p><label>Dificultad <select id="difficulty" class="btn"><option value="rookie">Debutante</option><option value="sport" selected>Competitivo</option><option value="pro">Profesional</option></select></label><p class="muted">La dificultad modifica recursos, ritmo y evolución de rivales, y exigencia de acceso a F1.</p>
   <button class="btn pri big" id="bGo">Ir a comprar el kart</button></div>`);
   $('#bBack').onclick=title;
-  $('#bGo').onclick=()=>{newCareer($('#iName').value.trim()||'Piloto');kartShop()};
+  $('#bGo').onclick=()=>{newCareer($('#iName').value.trim()||'Piloto',$('#difficulty').value);kartShop()};
 }
 function kartShop(){
   ui(`<h2>ELEGÍ TU PRIMER KART</h2><p class="muted">Tenés ${money(S.cash)}. Lo que no gastes acá queda para inscripciones, neumáticos y mejoras.</p>
@@ -565,7 +574,7 @@ function shopItems(){
     {k:'motor',label:team?'Desarrollo de motor':'Motor +1',cost:450*m,max:5,info:'Más velocidad punta y aceleración'},
     {k:'chasis',label:team?'Desarrollo aerodinámico':'Chasis +1',cost:380*m,max:5,info:'Más agarre en curva'},
     {k:'skill',label:'Entrenamiento',cost:300*m,max:10,info:'Técnica del piloto, se conserva siempre'},
-    {k:'tyres',label:'Neumáticos nuevos',cost:150*m,max:1,info:`Salís con gomas al 100% en vez de ${Math.round(c.tyreUsed*100)}%`},
+    {k:'tyres',label:'Neumáticos nuevos',cost:150*m,max:1,info:`Reemplazás las gomas usadas por un juego al 100%`},
   ];
 }
 function ladder(){return TIERS.map((t,i)=>`<span class="pill ${CATS[S.cat].tier>=i?'K':''}">${CATS[t].short}</span>`).join(' → ')+' → <span class="pill">F1</span>'}
@@ -589,7 +598,7 @@ function office(){
   <div class="grid">
    <div class="card"><h3>${c.tier===0?'Tu kart':'Tu auto'}</h3>
     ${['motor','chasis','skill'].map(k=>`<small class="muted">${{motor:'MOTOR',chasis:'CHASIS',skill:'TÉCNICA'}[k]} ${S[k]}/${k==='skill'?10:5}</small><div class="bar"><i style="width:${S[k]/(k==='skill'?10:5)*100}%"></i></div>`).join('')}
-    <small class="muted">NEUMÁTICOS PARA LA PRÓXIMA</small><div class="bar"><i style="width:${S.tyres?100:c.tyreUsed*100}%"></i></div>
+    <small class="muted">NEUMÁTICOS PARA LA PRÓXIMA</small><div class="bar"><i style="width:${S.tyres?100:S.tyreState*100}%"></i></div>
     <p class="kbd">En ${c.short}: desgaste ${c.wear<.0014?'bajo':c.wear<.002?'medio':'alto'}, succión ${c.slip<.04?'leve':c.slip<.065?'media':'fuerte'}.</p>
    </div>
    <div class="card"><h3>Taller</h3>${shopItems().map(it=>{const has=it.k==='tyres'?(S.tyres?1:0):S[it.k];const dis=S.cash<it.cost||has>=it.max;
@@ -600,22 +609,22 @@ function office(){
    <div class="row" style="justify-content:space-between"><div><b class="disp" style="font-size:26px">${TRACKS[next].name.toUpperCase()}</b> <span class="muted">${TRACKS[next].nat} · ${c.laps} vueltas</span>
    <div class="muted">${fee?'Inscripción '+money(fee)+' · ':''}Premio al ganador ${money(PRIZE[0]*m)}</div></div>
    <button class="btn pri big" id="bRace" ${S.cash<fee?'disabled':''}>Correr</button></div>
-   ${S.cash<fee?'<p class="muted">No te alcanza para la inscripción.</p>':''}</div>
+   ${S.cash<fee?'<p class="muted">No te alcanza para la inscripción.</p><button class="btn" id="bAid">Solicitar ayuda familiar de emergencia</button>':''}</div>
   <div class="grid">
    <div class="card"><h3>Calendario ${S.year}</h3><table>${cal.map((t,i)=>`<tr${i===S.round?' class="me"':''}><td>${i+1}</td><td>${TRACKS[t].name}</td><td>${S.results[i]?(typeof S.results[i].pos==='number'?'P':'')+S.results[i].pos:''}</td></tr>`).join('')}</table></div>
    <div class="card"><h3>Campeonato</h3><table><tr><th>#</th><th>Piloto</th><th>Pts</th></tr>${st.map((d,i)=>`<tr class="${d.id==='me'?'me':''}"><td>${i+1}</td><td>${esc(d.name)} <span class="muted">${d.nat}</span></td><td>${d.pts}</td></tr>`).join('')}</table></div>
   </div>
   <div class="card"><h3>Noticias</h3>${S.news.slice(0,6).map(n=>`<div class="news">${esc(n)}</div>`).join('')||'<span class="muted">Todavía nadie habla de vos.</span>'}</div>`);
-  $('#bMenu').onclick=title;
+  $('#bMenu').onclick=title;if($('#bAid'))$('#bAid').onclick=()=>{S.cash=fee;S.rep=Math.max(0,S.rep-2);S.news.unshift('Tu familia cubrió la inscripción de emergencia.');save();office()};
   document.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{const it=shopItems().find(x=>x.k===b.dataset.buy);S.cash-=it.cost;if(it.k==='tyres')S.tyres=true;else S[it.k]++;save();office()});
   $('#bRace').onclick=()=>{if(fee)S.cash-=fee;save();startRace({cat:S.cat,track:next,career:true})};
 }
 function careerResult(ord){
   const c=CATS[S.cat],m=MULT[c.tier],me=R.me;const pos=ord.indexOf(me)+1;
-  const pts=POINTS[pos-1]||0,prize=(PRIZE[pos-1]||0)*m,repair=Math.round(me.off*20*m/5)*5;
+  const pts=POINTS[pos-1]||0,prize=(PRIZE[pos-1]||0)*m,repair=Math.round((me.off*8+me.damage*850)*m/5)*5;
   S.pts.me=(S.pts.me||0)+pts;
   ord.forEach((car,i)=>{if(car.ai)S.pts[car.id]=(S.pts[car.id]||0)+(POINTS[i]||0)});
-  S.cash+=prize-repair;S.rep=Math.max(0,S.rep+Math.max(-1,6-pos));S.tyres=false;
+  S.cash+=prize-repair;S.rep=Math.max(0,S.rep+Math.max(-1,6-pos));S.tyres=false;S.tyreState=me.tyre;S.skill=Math.min(10,S.skill+(pos<=3?.35:.15));
   S.results[S.round]={pos,pts,track:R.opt.track,best:me.best};
   const tname=TRACKS[R.opt.track].name;
   S.news.unshift(pos===1?`${S.year}: ¡${S.name} gana en ${tname}!`:pos<=3?`${S.year}: podio para ${S.name} en ${tname} (P${pos}).`:`${S.year}: ${S.name} termina P${pos} en ${tname}.`);
@@ -637,6 +646,7 @@ function prepareSeasonEnd(){
   S.sponsor={name:pick(SPONSORS),amount};
   S.history.push({year:S.year,age:S.age,cat:c.name,team:S.team,pos,pts:S.pts.me||0});
   S.offers=makeOffers(p);
+  S.world.drivers.forEach(d=>{d.skill=clamp(d.skill+(d.potential-d.skill)*rnd(.08,.35)*DIFF[S.difficulty].growth+rnd(-.035,.035),.55,1.15);});
   if(S.age>=MAX_AGE&&!S.offers.some(o=>o.f1))S.phase='over';
 }
 function makeOffers(p){
@@ -646,7 +656,7 @@ function makeOffers(p){
     const qq=clamp(q*0.75+rnd(0,0.25),0.1,0.95);let team;do{team=pick(TEAMS.F)}while(used.has(team));used.add(team);
     return {cat,team,q:qq,cost:Math.round(BUDGET[c.tier]*Math.max(0.05,1.0-0.5*qq-0.5*p)/100)*100}};
   if(t===3){
-    if(p>=0.75)return [{f1:true,cat:'F1',team:pick(F1TEAMS),q:0.6,cost:0},off('F2',p),off('F2',p*0.8)];
+    if(p>=DIFF[S.difficulty].threshold)return [{f1:true,cat:'F1',team:pick(F1TEAMS),q:0.6,cost:0},off('F2',p),off('F2',p*0.8)];
     if(p>=0.3)return [off('F2',p),off('F2',p*0.7),off('F3',0.8)];
     return [off('F2',p*0.6),off('F3',0.7),off('F3',0.5)];
   }
@@ -683,7 +693,7 @@ function seasonEnd(){
 }
 function sign(o){
   if(o.f1){S.cash+=S.sponsor.amount;S.f1team=o.team;S.age++;S.year++;S.phase='won';S.news.unshift(`${S.year}: ¡${S.name} llega a la Fórmula 1 con ${o.team}!`);save();return won()}
-  const prevCat=S.cat;
+  const prevCat=S.cat;const previousDrivers=S.world.drivers.slice().sort((a,b)=>(S.pts[b.id]||0)-(S.pts[a.id]||0));
   S.cash+=S.sponsor.amount-o.cost;S.age++;S.year++;S.round=0;S.results=[];S.pts={};S.tyres=false;
   const oc=CATS[o.cat];
   if(oc.tier===0){S.team='Privado';
@@ -692,7 +702,7 @@ function sign(o){
   else{S.team=o.team;S.teamQ=o.q;S.motor=Math.round(o.q*4);S.chasis=Math.round(o.q*4);
     if(prevCat===o.cat&&S.world.cat===o.cat&&S.world.teams.some(t=>t.name===o.team)){S.world.drivers.forEach(d=>{d.age++;d.skill=clamp(d.skill+rnd(-.03,.04),.75,1)})}
     else S.world=makeWorld(o.cat,{team:o.team,q:o.q})}
-  S.cat=o.cat;S.phase='season';
+  if(prevCat!==o.cat&&CATS[o.cat].tier>CATS[prevCat].tier){previousDrivers.slice(0,4).forEach((d,i)=>{const slot=S.world.drivers[i];S.world.drivers[i]={...d,id:slot.id,team:slot.team,age:d.age+1,level:slot.level};});S.news.unshift('Varios rivales de tu generación también ascendieron de categoría.');}S.tyreState=1;S.cat=o.cat;S.phase='season';
   S.news.unshift(`${S.year}: ${S.name} ${o.stay?'sigue por su cuenta en el karting':'firma con '+o.team+' para correr '+oc.name}.`);
   save();office();
 }
